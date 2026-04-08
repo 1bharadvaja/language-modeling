@@ -11,7 +11,7 @@ class Linear(Torch.nn.Module):
         self.weight = nn.Parameter(nn.init.trunc_normal_(torch.empty(self.out_features, self.in_features)
                     , 0, (2/(self.out_features + self.in_features))**(0.5), 
                     -3*(2/(self.out_features + self.in_features))**(0.5),
-                    3*(2/(self.out_features + self.in_features))**(0.5))
+                    3*(2/(self.out_features + self.in_features))**(0.5)))
         
 
     def forward(self, x):
