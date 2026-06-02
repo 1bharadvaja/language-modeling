@@ -1,6 +1,6 @@
 import multiprocessing 
 from multiprocessing import Process, Pool
-import re
+import regex as re
 from typing import BinaryIO
 import os
 
@@ -64,20 +64,20 @@ def merge(counts, special_tokens, vocab_size):
     # we merged s and t bytes into s, t as they were the most common
 
     #come back and work out the pair caching logic here
-    pairs = {}
-    vocab = {}
+    vocab = {i:bytes([i]) for i in range(256)}
     reverse_vocab = {value: key for key, value in vocab.items()}
     merges = []
-    for i in range(len(special_tokens)):
-        vocab[i] = bytes(special_tokens[i], encoding="utf-8")
+    next_id = 256
+    for tok in special_tokens:
+        tok_bytes = tok.encode("utf-8")
+        if tok_bytes not in reverse_vocab:
+            vocab[next_id] = bytes(special_tokens[i], encoding="utf-8")
+            reverse_vocab[tok_bytes] = next_id
+            next_id+=1
     
-    for tup in counts:
-        for byte in tup:
-            if byte not in reverse_vocab:
-                vocab[max(vocab.keys()) + 1] = bytes(tup[byte1], encoding="utf-8")
-    
-    #while loop needed here
+    #while loop needed her
     while len(vocab) < vocab_size:
+        pairs = {}
         for tup, freq in counts.items(): #will be modified? if needed you can just make a copy in case we need the unmodified later
             for byte1 in range(len(tup)-1):
                     b1, b2 = tup[byte1], tup[byte1+1]
@@ -85,8 +85,11 @@ def merge(counts, special_tokens, vocab_size):
                         pairs[(b1, b2)]+=freq
                     else:
                         pairs[(b1, b2)] = freq
-    
-        max_pair = max(pairs, key=pairs.get)
+        
+        if not pairs:
+            break
+        max_pair = max(pairs.items(), key=lambda x: (x[1], x[0])[0])
+
         merges.append(max_pair)
         vocab[max(vocab.keys())+1] = max_pair[0]+max_pair[1]
         #now we need to update the counts dict and pairs 
@@ -96,6 +99,7 @@ def merge(counts, special_tokens, vocab_size):
             new_word = merge_pair_in_word(tup, max_pair)
             new_counts[new_word] = new_counts.get(new_word, 0) + freq
         counts = new_counts
+    return vocab, merges
 
 
 
@@ -117,9 +121,9 @@ def map_process_to_pretokenize(input_path,pattern, special_tokens, num_processes
     f = open(input_path, 'rb')
     boundaries = find_chunk_boundaries(f, num_processes, special_tokens)
     
-    tasks = [(input_path, boundaries[i], boundaries[i+1], pattern) for i in range(len(boundaries)-1)]
+    tasks = [(input_path, boundaries[i], boundaries[i+1], pattern, special_tokens) for i in range(len(boundaries)-1)]
     with Pool(processes = num_processes) as pool:
-        results = pool.starmap(process_chunk, tasks)
+        results = pool.starmap(process_chunk, tasks) #not sure if this is valid
     
     final_counts = {}
     for partial_counts in results:
@@ -140,7 +144,7 @@ def process_chunk(input_path, start, end, pattern, special_tokens):
         
         parts = re.split(remove_pattern, chunk)
         for part in parts:
-            for match in re.finditer(pattern, chunk):
+            for match in re.finditer(pattern, part):
                 token = match.group()
                 counts[token] = counts.get(token, 0) + 1
     return counts

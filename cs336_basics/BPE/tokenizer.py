@@ -31,8 +31,10 @@ class Tokenizer:
                         
 
     def encode_iterable(self, iterable):
-
+        
 
     def decode(self, ids):
+        byte_string =  b"".join([self.vocab[ids[i]] for i in range(len(ids))])
+        return byte_string.decode("utf-8", errors='replace')
     
 
